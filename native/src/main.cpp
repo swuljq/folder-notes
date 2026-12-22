@@ -18,6 +18,7 @@
 #include "explorer.h"
 #pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
+#include "location.h"
 #include "system.h"
 #include "paint.h"
 #include "view.h"
@@ -141,6 +142,64 @@ void applySettings(){
     db->save(s);cfg=s;hideCard();watcher.configure(host,cfg);
     message(manager,L"设置已保存。");
 }
+void changeDirectory(int id){
+    Location next;
+    if(id==DefaultData) next=locations.standard();
+    else if(id==PortableData) next=locations.portable();
+    else {
+        Str chosen=pickFolder(manager);
+        if(chosen.empty())return;
+        next={DataMode::Custom,clean(chosen)};
+        if(lower(next.dir)==lower(locations.standard().dir))next=locations.standard();
+        else if(lower(next.dir)==lower(locations.portableDir))next=locations.portable();
+    }
+    if(lower(next.dir)==lower(activeLocation.dir)){
+        message(manager,L"已在使用此目录。\n"+next.dir);return;
+    }
+    checkDestination(next);
+    bool existing=present(next.file());
+    Str prompt=L"将当前的 "+to_wstring(notes.size())+L" 条备注和已保存的设置迁移到：\n"+next.file()+
+        L"\n\n原库将原样保留在：\n"+activeLocation.file();
+    if(existing)prompt+=L"\n\n目标已有数据库。继续将把目标库另存为带时间戳的备份，再使用当前数据。两份数据不会合并。";
+    if(!confirm(manager,prompt+L"\n\n立即迁移并切换吗？"))return;
+    Str archive=migrate(locations,activeLocation,db,next,existing);
+    for(int b=CustomData;b<=DefaultData;b++)redraw(ctl(manager,b));
+    redraw(manager);
+    Str msg=L"数据目录已切换，后续修改将写入：\n"+activeLocation.file();
+    if(!archive.empty())msg+=L"\n\n原目标库已备份到：\n"+archive;
+    message(manager,msg);
+}
+
+// A missing drive must not silently create an empty database.
+bool openUserData(){
+    Str home=known(FOLDERID_LocalAppData);
+    if(home.empty())throw std::runtime_error("Cannot locate LocalAppData");
+    locations={home+L"\\FolderNotesNative",clean(exePath.substr(0,exePath.find_last_of(L'\\'))+L"\\data")};
+    for(;;){
+        try{
+            activeLocation=locate(locations);
+            db=openLocation(activeLocation,!present(locations.pointer()));
+            return true;
+        }catch(const std::exception& e){
+            Str msg=L"无法打开备注数据库。\n"+activeLocation.dir+L"\n"+wide(e.what())+
+                L"\n\n连接原磁盘后选“是”重试，选“否”重新指定含有 notes.db 的目录，或取消退出。";
+            int result=message(nullptr,msg,MB_YESNOCANCEL|MB_ICONWARNING);
+            if(result==IDCANCEL)return false;
+            if(result==IDYES)continue;
+        }
+        auto dir=clean(pickFolder(nullptr));
+        if(dir.empty())return false;
+        try{
+            Location found{DataMode::Custom,dir};
+            if(lower(dir)==lower(locations.standard().dir))found=locations.standard();
+            else if(lower(dir)==lower(locations.portableDir))found=locations.portable();
+            auto recovered=openLocation(found);
+            recovered->validateNative(true);
+            remember(locations,found);
+            activeLocation=found;db=std::move(recovered);return true;
+        }catch(const std::exception& e){message(nullptr,wide(e.what()),MB_ICONWARNING);}
+    }
+}
 void command(HWND w,int id,int event){
     if(settingUp)return;
     if(w==editor){
@@ -188,11 +247,12 @@ void command(HWND w,int id,int event){
         redraw(ctl(manager,Theme));redraw(ctl(manager,Light));redraw(manager);
     }else if(id==Shortcut)redraw(manager);
     else if(id==Save)applySettings();
+    else if(id>=CustomData && id<=DefaultData)changeDirectory(id);
     else if(id>=Context && id<=Files){
         if(id==Context) toggleMenu();
         if(id==Startup)toggleStartup();
         if(id==NativeTips && confirm(manager,L"此操作会更改当前用户所有资源管理器窗口的原生悬停提示。是否继续？"))toggleTips();
-        if(id==Files)ShellExecuteW(manager,L"open",dataDir.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+        if(id==Files)ShellExecuteW(manager,L"open",activeLocation.dir.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
         syncSystem();
     }else if(id==Export){
         Str file=pickFile(manager,true);
@@ -382,11 +442,7 @@ int runApp(){
         }
         CloseHandle(mutex);return 0;
     }
-    dataDir=known(FOLDERID_LocalAppData);
-    if(dataDir.empty())throw std::runtime_error("Cannot locate LocalAppData");
-    dataDir+=L"\\FolderNotesNative\\data";
-    SHCreateDirectoryExW(nullptr,dataDir.c_str(),nullptr);
-    db=std::make_unique<Database>(dataDir+L"\\notes.db");
+    if(!openUserData()){CloseHandle(mutex);return 1;}
     cfg=db->load();
     registerClasses();
     host=CreateWindowExW(WS_EX_TOOLWINDOW,AppClass,L"Folder Notes Native",WS_POPUP,0,0,0,0,nullptr,nullptr,instance,nullptr);

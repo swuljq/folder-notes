@@ -11,7 +11,7 @@
 
 | 版本 | 位置 | 特点 |
 | --- | --- | --- |
-| **原生 C++ 版（推荐）** | [`native/`](native/) | 面向 Windows 11 x64，基于 Win32 / GDI+ / UI Automation / WinSQLite3，**单文件不足 400 KB**，无需安装 Python、Qt 或 VC++ 运行库 |
+| **原生 C++ 版（推荐）** | [`native/`](native/) | 面向 Windows 11 x64，基于 Win32 / GDI+ / UI Automation / WinSQLite3，**单文件约 400 KB**，无需安装 Python、Qt 或 VC++ 运行库 |
 | **Python 原型版** | 仓库根目录 | 基于 Python + PySide6 + pywin32，适合快速阅读或二次修改脚本 |
 
 ---
@@ -23,7 +23,7 @@
 - **安装版（`FolderNotes-*-x64.msi`）**：双击安装到当前用户的 `%LOCALAPPDATA%\Programs\FolderNotesNative`，并创建开始菜单快捷方式，可在 Windows「已安装的应用」中卸载。
 - **便携版（`FolderNotes.exe`）**：免安装绿色单文件，下载后双击即可运行。
 
-> **说明**：安装包与可执行文件暂未做代码签名，Windows SmartScreen 首次运行时可能会弹出提示，选择「仍要运行」即可，也可通过 Release 中的 `SHA256SUMS.txt` 校验文件完整性。用户数据保存在 `%LOCALAPPDATA%\FolderNotesNative\data\notes.db`。
+> **说明**：安装包与可执行文件暂未做代码签名，Windows SmartScreen 首次运行时可能会弹出提示，选择「仍要运行」即可，也可通过 Release 中的 `SHA256SUMS.txt` 校验文件完整性。用户数据默认保存在 `%LOCALAPPDATA%\FolderNotesNative\data\notes.db`，并支持在「设置 → 数据目录」中切换为**自定义目录**或**便携模式**（自动迁移并保留原备份）。
 
 更多原生版特性、数据迁移、卸载与从源码编译说明，请查看 [`native/README.md`](native/README.md)。
 

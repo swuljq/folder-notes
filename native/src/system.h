@@ -1,5 +1,7 @@
 #pragma once
-Str exePath, dataDir;
+Str exePath;
+Locations locations;
+Location activeLocation;
 const Str runKey=L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const Str explorerKey=L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
 const Str menuKey=L"Software\\Classes\\Directory\\shell\\FolderNotesNative";

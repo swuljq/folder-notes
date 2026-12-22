@@ -1,7 +1,7 @@
 #pragma once
 enum Id {
     All=100, Tags, Import, Export, Options, Search, Add, Notes, Edit, Open, Preview, Move, Remove,
-    Enabled=200, Delay, Theme, Light, Width, Shortcut, Opacity, Save, Context, Startup, NativeTips, Files,
+    Enabled=200, Delay, Theme, Light, Width, Shortcut, Opacity, Save, CustomData, PortableData, DefaultData, Context, Startup, NativeTips, Files,
     Path=300, Browse, Title, Labels, Content, DeleteNote, Cancel, Submit, Swatch=320,
     TrayEnable=400,Quit
 };
@@ -76,8 +76,8 @@ void layout(HWND w,int width,int height){
         place(w,DeleteNote,24,height-58,104,37);place(w,Cancel,width-273,height-58,71,37);
         place(w,Submit,width-191,height-58,167,37);
     }else if(w==manager){
-        scrollY=settingsPage?std::clamp(scrollY,0,std::max(0,660-height)):0;
-        SCROLLINFO si{sizeof(si),SIF_PAGE|SIF_POS|SIF_RANGE,0,settingsPage?659:0,(UINT)height,scrollY};
+        scrollY=settingsPage?std::clamp(scrollY,0,std::max(0,770-height)):0;
+        SCROLLINFO si{sizeof(si),SIF_PAGE|SIF_POS|SIF_RANGE,0,settingsPage?769:0,(UINT)height,scrollY};
         if(!testing) SetScrollInfo(w,SB_VERT,&si,TRUE);
         place(w,All,14,82,168,37);place(w,Tags,14,161,168,height-320);
         place(w,Import,14,height-139,168,37);place(w,Export,14,height-98,168,37);
@@ -96,7 +96,11 @@ void layout(HWND w,int width,int height){
         place(w,Light,right+half/2+3,150,half/2-3,38);
         place(w,Width,253,228,half-24,22);place(w,Shortcut,right+12,228,half-24,22);
         place(w,Opacity,239,298,half+4,32);place(w,Save,242,357,110,36);
-        for(int i=0;i<4;i++)place(w,Context+i,r-179,447+i*45,157,35);
+        place(w,Files,r-161,447,141,36);
+        place(w,CustomData,242,499,145,36);
+        place(w,PortableData,399,499,141,36);
+        place(w,DefaultData,552,499,140,36);
+        for(int i=0;i<3;i++)place(w,Context+i,r-179,594+i*45,157,35);
     }
     redraw(w);
 }
@@ -183,7 +187,9 @@ void makeManager(){
     HWND slider=child(manager,Opacity,TRACKBAR_CLASSW,L"",TBS_NOTICKS|TBS_HORZ);
     SendMessageW(slider,TBM_SETRANGE,TRUE,MAKELPARAM(10,100));SendMessageW(slider,TBM_SETPOS,TRUE,cfg.opacity);
     button(manager,Save,L"保存设置");button(manager,Context,L"");button(manager,Startup,L"");
-    button(manager,NativeTips,L"");button(manager,Files,L"打开数据目录");
+    button(manager,NativeTips,L"");button(manager,Files,L"打开当前目录");
+    button(manager,CustomData,L"自定义目录…");button(manager,PortableData,L"便携模式");
+    button(manager,DefaultData,L"恢复默认目录");
     syncSystem();settingUp=false;relayout(manager);switchPage(false);refresh();
 }
 void loadEditor(const Str& path){
@@ -242,13 +248,20 @@ void paintSettings(HDC d,int width){
     int saved=SaveDC(d); ExtSelectClipRgn(d,region,RGN_AND);
     AlphaBlend(d,x,y,px(cw),px(ch),card.dc,0,0,px(cw),px(ch),{AC_SRC_OVER,0,(BYTE)(s.opacity*255/100),0});
     RestoreDC(d,saved);DeleteObject(region);
-    roundBox(d,box(222,429,r-222,207),white,12,lineColor);
-    fill(d,box(236,420,126,18),white);
-    text(d,L"Windows 集成",box(243,413,180,30),15,ink,BOLD);
-    text(d,L"资源管理器右键菜单",box(243,447,300,35));
-    text(d,L"开机自动启动",box(243,492,300,35));
-    text(d,L"Windows 原生文件夹悬停提示",box(243,537,300,35));
-    text(d,L"数据文件    notes.db",box(243,582,300,35),12,muted);
+    roundBox(d,box(222,429,r-222,125),white,12,lineColor);
+    fill(d,box(236,420,76,18),white);
+    text(d,L"数据目录",box(243,413,160,30),15,ink,BOLD);
+    auto mode=activeLocation.mode;
+    const wchar_t* label=mode==DataMode::Standard?L"默认目录":
+        mode==DataMode::Portable?L"便携模式":L"自定义目录";
+    text(d,Str(label)+L"    ·    notes.db",box(243,443,255,21),12,violet,BOLD);
+    text(d,activeLocation.dir,box(243,464,r-417,24),13,ink,0,DT_PATH_ELLIPSIS);
+    roundBox(d,box(222,576,r-222,163),white,12,lineColor);
+    fill(d,box(236,567,126,18),white);
+    text(d,L"Windows 集成",box(243,560,180,30),15,ink,BOLD);
+    text(d,L"资源管理器右键菜单",box(243,594,300,35));
+    text(d,L"开机自动启动",box(243,639,300,35));
+    text(d,L"Windows 原生文件夹悬停提示",box(243,684,300,35));
 }
 void paintView(HDC d,HWND w,int width,int height){
     fill(d,box(0,0,width+2,height+2),white);
@@ -340,6 +353,9 @@ void paintItem(const DRAWITEMSTRUCT& it){
         bool del=id==Remove||id==DeleteNote;
         bool on=(id==All&&tag.empty()&&!settingsPage)||(id==Options&&settingsPage);
         if(id==Theme||id==Light)on=(id==Theme)==(GetWindowLongPtrW(ctl(manager,Theme),GWLP_USERDATA)!=0);
+        if(id==CustomData || id==PortableData || id==DefaultData)
+            on=id==(activeLocation.mode==DataMode::Standard?DefaultData:
+                activeLocation.mode==DataMode::Portable?PortableData:CustomData);
         bool over=GetPropW(it.hwndItem,L"over")!=nullptr;
         COLORREF bg=primary?(over?RGB(77,65,190):violet):on||sel?chosen:over?RGB(239,240,252):nav?side:white;
         COLORREF fg=disabled?RGB(158,162,180):primary?white:on?violet:del?danger:ink;

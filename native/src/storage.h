@@ -110,19 +110,42 @@ class Database {
             throw std::runtime_error(sqlite3_errmsg(db));
     }
 public:
-    explicit Database(const Str& file,bool readOnly=false) {
+    explicit Database(const Str& file,bool readOnly=false,bool create=true) {
         int rc=sqlite3_open_v2(utf8(file).c_str(),&db,readOnly?SQLITE_OPEN_READONLY:
-            SQLITE_OPEN_CREATE|SQLITE_OPEN_READWRITE,nullptr);
+            (create?SQLITE_OPEN_CREATE:0)|SQLITE_OPEN_READWRITE,nullptr);
         handle.reset(db);
         if(rc!=SQLITE_OK) throw std::runtime_error("Cannot open database");
         sqlite3_busy_timeout(db,2500);
         exec("PRAGMA cache_size=-384;PRAGMA trusted_schema=OFF;");
-        if(!readOnly) exec(
+        if(!readOnly && sqlite3_db_readonly(db,"main")!=0)
+            throw std::runtime_error("数据库只读，请检查目录权限。");
+        if(!readOnly && create) exec(
             "CREATE TABLE IF NOT EXISTS notes(path TEXT PRIMARY KEY,display_path TEXT NOT NULL,"
             "title TEXT NOT NULL,content TEXT NOT NULL,color TEXT NOT NULL,tags TEXT NOT NULL,"
             "created_at TEXT NOT NULL,updated_at TEXT NOT NULL);"
             "CREATE TABLE IF NOT EXISTS preferences(id INTEGER PRIMARY KEY,delay INTEGER,width INTEGER,"
             "opacity INTEGER,dark INTEGER,enabled INTEGER,hotkey TEXT)");
+    }
+    void validateNative(bool full=false) {
+        // Prepare both queries without loading any note bodies into memory.
+        Statement notes(db,"SELECT path,display_path,title,content,color,tags,created_at,updated_at FROM notes LIMIT 0");
+        load();
+        if(full) {
+            Statement check(db,"PRAGMA quick_check");
+            if(!check.step() || check.get(0)!=L"ok")
+                throw std::runtime_error("数据库完整性检查失败。");
+        }
+    }
+    void copyTo(Database& dest) {
+        // SQLite's backup API includes committed WAL pages and copies all tables.
+        auto b=sqlite3_backup_init(dest.db,"main",db,"main");
+        if(!b) throw std::runtime_error(sqlite3_errmsg(dest.db));
+        int rc=sqlite3_backup_step(b,-1);
+        int done=sqlite3_backup_finish(b);
+        if(rc!=SQLITE_DONE || done!=SQLITE_OK)
+            throw std::runtime_error("复制数据库失败，请检查剩余空间和文件占用。");
+        dest.exec("PRAGMA journal_mode=DELETE");
+        dest.validateNative(true);
     }
     Settings load() {
         Statement q(db,"SELECT delay,width,opacity,dark,enabled,hotkey FROM preferences WHERE id=1");

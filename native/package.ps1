@@ -2,7 +2,7 @@
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $exe=Get-Item 'dist\FolderNotes.exe'
-[string]$msi=Join-Path $PSScriptRoot 'dist\FolderNotes-1.0.2-x64.msi'
+[string]$msi=Join-Path $PSScriptRoot 'dist\FolderNotes-1.1.0-x64.msi'
 [string]$cab=Join-Path $PSScriptRoot 'build\payload.cab'
 & makecab.exe /D CompressionType=LZX /D CompressionMemory=21 $exe.FullName $cab | Out-Null
 if($LASTEXITCODE){throw 'makecab failed'}
@@ -36,7 +36,7 @@ foreach($pair in @(@(2,'Installation Database'),@(3,'Folder Notes Native'),@(4,'
 Invoke-MsiMethod $summary Persist
 New-MsiTable Property 'Property CHAR(72) NOT NULL,Value CHAR(0) NOT NULL'
 $properties=@{
-    ProductName='Folder Notes Native';ProductVersion='1.0.2';ProductLanguage='1033'
+    ProductName='Folder Notes Native';ProductVersion='1.1.0';ProductLanguage='1033'
     Manufacturer='Folder Notes';ProductCode='{02E2DB32-1307-47C9-84F4-B9FC122B78C6}'
     UpgradeCode='{47B02A96-1220-43CC-991A-C45831F668D4}';INSTALLLEVEL='1';ARPNOMODIFY='1'
 }
@@ -58,7 +58,7 @@ Add-MsiRow Feature 'Feature,Title,Display,Level,Attributes' "'Application','Fold
 Invoke-MsiSql 'CREATE TABLE `FeatureComponents` (`Feature_` CHAR(38) NOT NULL,`Component_` CHAR(72) NOT NULL PRIMARY KEY `Feature_`,`Component_`)'
 Add-MsiRow FeatureComponents 'Feature_,Component_' "'Application','Main'"
 New-MsiTable File 'File CHAR(72) NOT NULL,Component_ CHAR(72) NOT NULL,FileName CHAR(255) NOT NULL LOCALIZABLE,FileSize LONG NOT NULL,Version CHAR(72),Language CHAR(20),Attributes SHORT,Sequence SHORT NOT NULL'
-Add-MsiRow File 'File,Component_,FileName,FileSize,Version,Attributes,Sequence' "'FolderNotes.exe','Main','FNotes.exe|FolderNotes.exe',$($exe.Length),'1.0.2.0',16384,1"
+Add-MsiRow File 'File,Component_,FileName,FileSize,Version,Attributes,Sequence' "'FolderNotes.exe','Main','FNotes.exe|FolderNotes.exe',$($exe.Length),'1.1.0.0',16384,1"
 New-MsiTable Media 'DiskId SHORT NOT NULL,LastSequence SHORT NOT NULL,DiskPrompt CHAR(64) LOCALIZABLE,Cabinet CHAR(255),VolumeLabel CHAR(32),Source CHAR(72)'
 Add-MsiRow Media 'DiskId,LastSequence,Cabinet' "1,1,'#payload.cab'"
 $rec=Invoke-MsiMethod $installer CreateRecord @(1)
