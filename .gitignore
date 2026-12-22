@@ -1,0 +1,21 @@
+# Local user data and personal notes
+data/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Native C++ build intermediates and release artifacts (distributed via GitHub Releases)
+native/build/
+native/dist/
+
+# IDE and OS files
+.vscode/
+.idea/
+*.log
+Thumbs.db
+Desktop.ini
+.DS_Store
